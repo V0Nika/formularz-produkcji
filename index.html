@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>Formularz Produkcji</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    label, select, input, textarea { margin: 5px; display: inline-block; }
+    table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+    th, td { border: 1px solid #ccc; padding: 6px; text-align: center; }
+  </style>
+</head>
+<body>
+  <h2>Formularz Wprowadzania Danych Produkcji</h2>
+  <form id="prodForm">
+    <label>Data: <input type="date" id="date" required></label>
+    <label>Linia: 
+      <select id="line">
+        <option value="">-- wybierz --</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+      </select>
+    </label>
+    <label>Zmiana: 
+      <select id="shift">
+        <option value="">-- wybierz --</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+      </select>
+    </label>
+    <label>Indeks: <select id="indeks"><option value="">-- wybierz --</option></select></label>
+    <label>Operator: <select id="operator"><option value="">-- wybierz --</option></select></label>
+
+    <table>
+      <thead>
+        <tr><th>Godz</th><th>SZT.</th><th>Odpad</th><th>Waga</th><th>Długość</th><th>Kontrola</th><th>Uwagi</th></tr>
+      </thead>
+      <tbody id="hourlyRows"></tbody>
+    </table>
+
+    <label>Komentarz:</label><br>
+    <textarea id="comment" rows="3" cols="80"></textarea><br><br>
+    <button type="submit">Zapisz</button>
+  </form>
+  <p id="status"></p>
+
+  <script>
+    const scriptURL = "https://script.google.com/macros/s/AKfycbyws7tdvvJ2EamDd6FSAgwp0Z3P7ygUC7ndBJDs-7-EcV6eRZK1vQuVG9kB85IaV6Fe/exec";
+
+    const godzinyZmiany = {
+      "1": ["6-7", "7-8", "8-9", "9-10", "10-11", "11-12", "12-13", "13-14"],
+      "2": ["14-15", "15-16", "16-17", "17-18", "18-19", "19-20", "20-21", "21-22"],
+      "3": ["22-23", "23-24", "00-01", "01-02", "02-03", "03-04", "04-05", "05-06"]
+    };
+
+    function addRows(shift = "") {
+      const tbody = document.getElementById("hourlyRows");
+      tbody.innerHTML = "";
+      if (!godzinyZmiany[shift]) return;
+
+      godzinyZmiany[shift].forEach(g => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${g}</td>
+          <td><input type="number" name="szt"></td>
+          <td><input type="number" name="odpad"></td>
+          <td><input type="number" name="waga"></td>
+          <td><input type="number" name="dlug" value="240.5"></td>
+          <td><input type="number" name="kontrola" ></td>
+          <td><select name="uwagi" class="uwagi"><option value="">--</option></select></td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      fetch(scriptURL)
+        .then(res => res.json())
+        .then(data => {
+          const uwagiSelects = document.querySelectorAll(".uwagi");
+          uwagiSelects.forEach(select => {
+            select.innerHTML = '<option value="">--</option>';
+            data.uwagi.forEach(u => {
+              select.innerHTML += `<option>${u}</option>`;
+            });
+          });
+        });
+    }
+
+    function fetchLists() {
+      fetch(scriptURL)
+        .then(res => res.json())
+        .then(data => {
+          const indeksList = document.getElementById("indeks");
+          const operatorList = document.getElementById("operator");
+          indeksList.innerHTML = '<option value="">-- wybierz --</option>';
+          operatorList.innerHTML = '<option value="">-- wybierz --</option>';
+          data.indeksy.forEach(i => indeksList.innerHTML += `<option>${i}</option>`);
+          data.operatorzy.forEach(o => operatorList.innerHTML += `<option>${o}</option>`);
+        });
+    }
+
+    document.getElementById("shift").addEventListener("change", function() {
+      addRows(this.value);
+    });
+
+    document.getElementById("prodForm").addEventListener("submit", function(e) {
+      e.preventDefault();
+      const rows = [...document.querySelectorAll("#hourlyRows tr")].map(tr => {
+        const inputs = tr.querySelectorAll("input, select");
+        return {
+          godz: tr.cells[0].textContent,
+          szt: inputs[0].value,
+          odpad: inputs[1].value,
+          waga: inputs[2].value,
+          dlug: inputs[3].value,
+          kontrola: inputs[4].value,
+          uwagi: inputs[5].value
+        };
+      });
+
+      const data = {
+        date: document.getElementById("date").value,
+        line: document.getElementById("line").value,
+        shift: document.getElementById("shift").value,
+        indeks: document.getElementById("indeks").value,
+        operator: document.getElementById("operator").value,
+        comment: document.getElementById("comment").value,
+        rows: rows
+      };
+
+      fetch(scriptURL, {
+        method: "POST",
+        body: JSON.stringify(data),
+        headers: { "Content-Type": "application/json" }
+      })
+      .then(res => res.text())
+      .then(text => document.getElementById("status").textContent = "✅ Zapisano!")
+      .catch(err => {
+  console.error("Błąd:", err);
+  document.getElementById("status").textContent = "❌ Błąd: " + err.message;
+});
+    });
+
+    fetchLists();
+  </script>
+</body>
+</html>
