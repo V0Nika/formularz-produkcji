@@ -1,146 +1,459 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Formularz Produkcji</title>
   <style>
-    body { font-family: Arial, sans-serif; padding: 20px; }
-    label, select, input, textarea { margin: 5px; display: inline-block; }
-    table { border-collapse: collapse; width: 100%; margin-top: 20px; }
-    th, td { border: 1px solid #ccc; padding: 6px; text-align: center; }
+    :root{ --gap:10px; --cell-pad:6px; --border:1px solid #ccc; --radius:8px; }
+    *{ box-sizing:border-box; }
+    body{ font-family:Arial, sans-serif; padding:20px; line-height:1.35; }
+    h2{ margin-top:0; }
+
+    .sheet-link{ display:inline-block; margin-bottom:15px; font-weight:bold; color:#1565c0; text-decoration:none; }
+    .sheet-link:hover{ text-decoration:underline; }
+
+    #statusBanner{ position:fixed; top:0; left:0; right:0; padding:12px; font-size:1.1em; font-weight:bold; text-align:center; display:none; z-index:9999; cursor:pointer; }
+    #statusBanner.success{ background:#4caf50; color:#fff; }
+    #statusBanner.error{ background:#f44336; color:#fff; }
+
+    #prodForm{ display:block; transition:opacity .2s ease; }
+    label, select, input, textarea{ margin:5px; display:inline-block; vertical-align:middle; }
+    input, select, textarea{ padding:6px 8px; }
+    .actions{ display:inline-flex; align-items:center; gap:10px; margin-top:8px; }
+
+    .table-wrap{ width:100%; margin-top:20px; overflow:visible; }
+    table{ border-collapse:collapse; width:100%; }
+    thead th{ position:sticky; top:0; background:#fff; z-index:1; }
+    th, td{ border:var(--border); padding:var(--cell-pad); text-align:center; white-space:nowrap; }
+    td input, td select{ width:100%; min-width:70px; }
+
+    tr.sum-row td{ background:#bef1f3; font-weight:bold; color:#000; }
+    tr.sum-row.hidden{ display:none; }
+    tfoot td{ font-weight:bold; }
+
+    .alert-cell{ background:#f8d7da !important; color:#721c24 !important; }
+
+    #loader{ display:none; margin-left:10px; border:3px solid #f3f3f3; border-top:3px solid #333; border-radius:50%; width:16px; height:16px; animation:spin 1s linear infinite; }
+    @keyframes spin{ 0%{transform:rotate(0deg)} 100%{transform:rotate(360deg)} }
+
+    #goalNotice{ color:red; font-weight:bold; margin-bottom:10px; display:none; }
+
+    /* --- Sekcja podglądu zapisów --- */
+    .viewer{ margin-top:28px; padding:14px; border:var(--border); border-radius:var(--radius); background:#fafbfd; transition:opacity .2s ease; }
+    .viewer h3{ margin:0 0 8px 0; }
+    .viewer .filters{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .viewer .filters label{ margin:0; }
+    .viewer .filters button{ padding:6px 10px; }
+    .viewer-table{ margin-top:12px; overflow:auto; }
+    .viewer-status{ margin-top:6px; font-style:italic; min-height:1.4em; }
+
+    /* Wspólny styl sekcji nieaktywnej */
+    .section-disabled{ opacity:0.55; pointer-events:none; }
+
+    /* Mały loader inline */
+    .inline-loader{
+      display:inline-block; width:14px; height:14px; margin-left:6px;
+      border:2px solid #ccc; border-top-color:#333; border-radius:50%;
+      animation:spin .8s linear infinite; vertical-align:middle;
+    }
+
+    /* <=1024px */
+    @media (max-width:1024px){
+      #prodForm{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap); align-items:start; }
+      #prodForm > label, #prodForm > textarea, #prodForm > .actions, #goalNotice{ margin:0; width:100%; }
+      #prodForm > label{ display:flex; flex-direction:column; gap:4px; }
+      #prodForm select, #prodForm input, #prodForm textarea{ width:100%; }
+      .table-wrap{ grid-column:1/-1; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+      table{ min-width:820px; }
+      #comment{ min-height:90px; }
+      .actions{ grid-column:1/-1; }
+    }
+
+    /* <=640px */
+    @media (max-width:640px){
+      body{ padding:16px; }
+      #prodForm{ grid-template-columns:1fr; }
+      label, select, input, textarea{ margin:0; display:block; }
+      input, select, textarea{ font-size:16px; }
+      .table-wrap{ overflow:visible; }
+      table, thead, tbody, th, td, tr, tfoot{ display:block; width:100%; }
+      thead{ display:none; }
+      tfoot{ display:none; }
+      tr{ margin-bottom:12px; border:var(--border); padding:10px; border-radius:var(--radius); background:#fff; }
+      td{ text-align:left; border:none; padding:8px 6px; white-space:normal; }
+      td::before{ display:block; position:static; margin-bottom:4px; font-weight:bold; white-space:nowrap; }
+      td:nth-child(1)::before{ content:"Godz"; }
+      td:nth-child(2)::before{ content:"SZT."; }
+      td:nth-child(3)::before{ content:"Odpad (szt.)"; }
+      td:nth-child(4)::before{ content:"Odpad (%)"; }
+      td:nth-child(5)::before{ content:"Waga"; }
+      td:nth-child(6)::before{ content:"Długość"; }
+      td:nth-child(7)::before{ content:"Kontrola"; }
+      td:nth-child(8)::before{ content:"Uwagi"; }
+      td input, td select{ width:100%; }
+      .actions{ justify-content:flex-start; }
+      .viewer-table table{ display:table; min-width:720px; }
+    }
   </style>
 </head>
 <body>
+  <div id="statusBanner"></div>
+
+  <a href="https://docs.google.com/spreadsheets/d/1YIKPzSL6K2wEuD9iwMw0jHbg_PFOvChcWdiPcR9SKq4/edit?usp=sharing" target="_blank" class="sheet-link">📊 Otwórz arkusz z danymi</a>
+
   <h2>Formularz Wprowadzania Danych Produkcji</h2>
+  <div id="goalNotice">🎯 Cel: 500 szt. | Odpad max: 10%</div>
+
+  <!-- ====== FORMULARZ WEJŚCIOWY ====== -->
   <form id="prodForm">
     <label>Data: <input type="date" id="date" required></label>
-    <label>Linia: 
-      <select id="line">
+
+    <label>Linia:
+      <select id="line" required>
         <option value="">-- wybierz --</option>
-        <option value="1">1</option>
-        <option value="2">2</option>
+        <option value="1">1</option><option value="2">2</option>
       </select>
     </label>
-    <label>Zmiana: 
-      <select id="shift">
+
+    <label>Zmiana:
+      <select id="shift" required>
         <option value="">-- wybierz --</option>
-        <option value="1">1</option>
-        <option value="2">2</option>
-        <option value="3">3</option>
+        <option value="1">1</option><option value="2">2</option><option value="3">3</option>
       </select>
     </label>
-    <label>Indeks: <select id="indeks"><option value="">-- wybierz --</option></select></label>
-    <label>Operator: <select id="operator"><option value="">-- wybierz --</option></select></label>
 
-    <table>
-      <thead>
-        <tr><th>Godz</th><th>SZT.</th><th>Odpad</th><th>Waga</th><th>Długość</th><th>Kontrola</th><th>Uwagi</th></tr>
-      </thead>
-      <tbody id="hourlyRows"></tbody>
-    </table>
+    <label>Indeks:
+      <select id="indeks" required>
+        <option value="">-- wybierz --</option>
+      </select>
+    </label>
 
-    <label>Komentarz:</label><br>
-    <textarea id="comment" rows="3" cols="80"></textarea><br><br>
-    <button type="submit">Zapisz</button>
+    <label>Operator:
+      <select id="operator" required>
+        <option value="">-- wybierz --</option>
+      </select>
+    </label>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Godz</th><th>SZT.</th><th>Odpad (szt.)</th><th>Odpad (%)</th>
+            <th>Waga</th><th>Długość</th><th>Kontrola</th><th>Uwagi</th>
+          </tr>
+        </thead>
+        <tbody id="hourlyRows"></tbody>
+        <tfoot>
+          <tr class="sum-row hidden">
+            <td>Suma</td>
+            <td id="sumSzt"></td>
+            <td id="sumOdpad"></td>
+            <td id="sumOdpadProc"></td>
+            <td id="sumWaga"></td>
+            <td colspan="3"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <label for="comment">Komentarz:</label>
+    <textarea id="comment" rows="3" cols="80"></textarea>
+
+    <div class="actions">
+      <button type="submit" id="submitBtn">Zapisz</button>
+      <div id="loader" aria-hidden="true"></div>
+    </div>
   </form>
-  <p id="status"></p>
+
+  <!-- ====== PODGLĄD ZAPISÓW ====== -->
+  <div class="viewer" id="viewer">
+    <h3>Podgląd zapisów</h3>
+    <div class="filters">
+      <label>Data: <input type="date" id="vDate"></label>
+      <label>Linia:
+        <select id="vLine">
+          <option value="">-- wybierz --</option>
+          <option value="1">1</option><option value="2">2</option>
+        </select>
+      </label>
+      <label>Zmiana:
+        <select id="vShift">
+          <option value="">-- wybierz --</option>
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+        </select>
+      </label>
+      <button id="viewBtn" type="button">Pokaż zapisy</button>
+      <span id="viewLoader" class="inline-loader" style="display:none;"></span>
+    </div>
+
+    <div class="viewer-status" id="viewStatus">Wybierz datę, linię i zmianę, a następnie kliknij „Pokaż zapisy”.</div>
+
+    <div class="viewer-table">
+      <table id="viewTable">
+        <thead>
+          <tr>
+            <th>Godz</th>
+            <th>Indeks</th>
+            <th>Linia</th>
+            <th>Operator</th>
+            <th>SZT.</th>
+            <th>Odpad (szt.)</th>
+            <th>Odpad (%)</th>
+            <th>Waga</th>
+            <th>Długość</th>
+            <th>Kontrola</th>
+            <th>Uwagi</th>
+            <th>Komentarz</th>
+          </tr>
+        </thead>
+        <tbody id="viewBody"></tbody>
+      </table>
+    </div>
+  </div>
 
   <script>
-    const scriptURL = "https://script.google.com/macros/s/AKfycbyws7tdvvJ2EamDd6FSAgwp0Z3P7ygUC7ndBJDs-7-EcV6eRZK1vQuVG9kB85IaV6Fe/exec";
+    // URL do backendu (Apps Script)
+    const scriptURL="https://script.google.com/macros/s/AKfycbyws7tdvvJ2EamDd6FSAgwp0Z3P7ygUC7ndBJDs-7-EcV6eRZK1vQuVG9kB85IaV6Fe/exec";
 
-    const godzinyZmiany = {
-      "1": ["6-7", "7-8", "8-9", "9-10", "10-11", "11-12", "12-13", "13-14"],
-      "2": ["14-15", "15-16", "16-17", "17-18", "18-19", "19-20", "20-21", "21-22"],
-      "3": ["22-23", "23-24", "00-01", "01-02", "02-03", "03-04", "04-05", "05-06"]
+    // Godziny dla zmian
+    const godzinyZmiany={
+      "1":["6-7","7-8","8-9","9-10","10-11","11-12","12-13","13-14"],
+      "2":["14-15","15-16","16-17","17-18","18-19","19-20","20-21","21-22"],
+      "3":["22-23","23-24","00-01","01-02","02-03","03-04","04-05","05-06"]
     };
 
-    function addRows(shift = "") {
-      const tbody = document.getElementById("hourlyRows");
-      tbody.innerHTML = "";
-      if (!godzinyZmiany[shift]) return;
+    /* --- Pomocnicze: włącz/wyłącz sekcje --- */
+    function setFormEnabled(enabled){
+      const form = document.getElementById('prodForm');
+      const controls = form.querySelectorAll('input, select, textarea, button');
+      controls.forEach(el => el.disabled = !enabled);
+      form.classList.toggle('section-disabled', !enabled);
+    }
+    function setViewerEnabled(enabled){
+      const viewer = document.getElementById('viewer');
+      const controls = viewer.querySelectorAll('input, select, button');
+      controls.forEach(el => el.disabled = !enabled);
+      viewer.classList.toggle('section-disabled', !enabled);
+    }
 
-      godzinyZmiany[shift].forEach(g => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
+    /* ---------- Formularz: generowanie wierszy ---------- */
+    function addRows(shift=""){
+      const tbody=document.getElementById("hourlyRows");
+      tbody.innerHTML="";
+      if(!godzinyZmiany[shift]){ document.querySelector(".sum-row").classList.add("hidden"); return; }
+
+      godzinyZmiany[shift].forEach(g=>{
+        const tr=document.createElement("tr");
+        tr.innerHTML=`
           <td>${g}</td>
-          <td><input type="number" name="szt"></td>
-          <td><input type="number" name="odpad"></td>
-          <td><input type="number" name="waga"></td>
-          <td><input type="number" name="dlug" value="240.5"></td>
-          <td><input type="number" name="kontrola" ></td>
+          <td><input type="number" name="szt" step="1"></td>
+          <td><input type="number" name="odpad" step="1"></td>
+          <td><input type="text" name="odpadProc" readonly></td>
+          <td><input type="number" name="waga" step="0.01"></td>
+          <td><input type="number" name="dlug" value="240.5" step="0.01"></td>
+          <td><input type="number" name="kontrola" step="0.01"></td>
           <td><select name="uwagi" class="uwagi"><option value="">--</option></select></td>
         `;
         tbody.appendChild(tr);
       });
 
-      fetch(scriptURL)
-        .then(res => res.json())
-        .then(data => {
-          const uwagiSelects = document.querySelectorAll(".uwagi");
-          uwagiSelects.forEach(select => {
-            select.innerHTML = '<option value="">--</option>';
-            data.uwagi.forEach(u => {
-              select.innerHTML += `<option>${u}</option>`;
-            });
+      document.querySelector(".sum-row").classList.remove("hidden");
+
+      // słownik "Uwagi"
+      fetch(scriptURL + '?cacheBust=' + Date.now())
+        .then(r=>r.json())
+        .then(data=>{
+          const uwagiSelects=document.querySelectorAll(".uwagi");
+          uwagiSelects.forEach(s=>{
+            s.innerHTML='<option value="">--</option>';
+            data.uwagi.forEach(u=> s.innerHTML+=`<option value="${u}">${u}</option>`);
           });
-        });
+        })
+        .catch(()=>{});
+      initInputs();
     }
 
-    function fetchLists() {
-      fetch(scriptURL)
-        .then(res => res.json())
-        .then(data => {
-          const indeksList = document.getElementById("indeks");
-          const operatorList = document.getElementById("operator");
-          indeksList.innerHTML = '<option value="">-- wybierz --</option>';
-          operatorList.innerHTML = '<option value="">-- wybierz --</option>';
-          data.indeksy.forEach(i => indeksList.innerHTML += `<option>${i}</option>`);
-          data.operatorzy.forEach(o => operatorList.innerHTML += `<option>${o}</option>`);
-        });
+    /* ---------- Słowniki Indeks/Operator ---------- */
+    function fetchLists(){
+      fetch(scriptURL + '?cacheBust=' + Date.now())
+        .then(r=>r.json())
+        .then(data=>{
+          const indeksList=document.getElementById("indeks");
+          const operatorList=document.getElementById("operator");
+          indeksList.innerHTML='<option value="">-- wybierz --</option>';
+          operatorList.innerHTML='<option value="">-- wybierz --</option>';
+          data.indeksy.forEach(i=>indeksList.innerHTML+=`<option value="${i}">${i}</option>`);
+          data.operatorzy.forEach(o=>operatorList.innerHTML+=`<option value="${o}">${o}</option>`);
+        })
+        .catch(()=>{});
     }
 
-    document.getElementById("shift").addEventListener("change", function() {
-      addRows(this.value);
+    document.getElementById("shift").addEventListener("change",function(){ addRows(this.value); });
+    document.getElementById("indeks").addEventListener("change",function(){
+      document.getElementById("goalNotice").style.display=this.value==="PF080"?"block":"none";
+      recalcTotals();
     });
 
-    document.getElementById("prodForm").addEventListener("submit", function(e) {
-      e.preventDefault();
-      const rows = [...document.querySelectorAll("#hourlyRows tr")].map(tr => {
-        const inputs = tr.querySelectorAll("input, select");
-        return {
-          godz: tr.cells[0].textContent,
-          szt: inputs[0].value,
-          odpad: inputs[1].value,
-          waga: inputs[2].value,
-          dlug: inputs[3].value,
-          kontrola: inputs[4].value,
-          uwagi: inputs[5].value
-        };
+    /* ---------- Baner statusu ---------- */
+    function showBanner(msg,type="success"){
+      const b=document.getElementById("statusBanner");
+      b.textContent=msg; b.className=type; b.style.display="block";
+      window.scrollTo({top:0,behavior:"smooth"});
+      setTimeout(()=>{b.style.display="none";},5000);
+    }
+
+    /* ---------- Przeliczanie sum i % w formularzu ---------- */
+    function initInputs(){
+      document.querySelectorAll('#hourlyRows input[name="szt"], #hourlyRows input[name="odpad"], #hourlyRows input[name="waga"]').forEach(inp=>{
+        inp.addEventListener("input",recalcTotals);
       });
+    }
 
-      const data = {
-        date: document.getElementById("date").value,
-        line: document.getElementById("line").value,
-        shift: document.getElementById("shift").value,
-        indeks: document.getElementById("indeks").value,
-        operator: document.getElementById("operator").value,
-        comment: document.getElementById("comment").value,
-        rows: rows
-      };
+    function recalcTotals(){
+      let sumSzt=0,sumOdpad=0,sumWaga=0;
+      document.querySelectorAll("#hourlyRows tr").forEach(tr=>{
+        const szt=parseFloat(tr.querySelector('input[name="szt"]').value)||0;
+        const odp=parseFloat(tr.querySelector('input[name="odpad"]').value)||0;
+        const waga=parseFloat(tr.querySelector('input[name="waga"]').value)||0;
+        sumSzt+=szt; sumOdpad+=odp; sumWaga+=waga;
+        const procField=tr.querySelector('input[name="odpadProc"]');
+        procField.value=szt>0?((odp/szt)*100).toFixed(1)+" %":"—";
+      });
+      const proc=sumSzt>0?((sumOdpad/sumSzt)*100).toFixed(1)+" %":"—";
+      const cellSzt=document.getElementById("sumSzt");
+      const cellOdpProc=document.getElementById("sumOdpadProc");
+      cellSzt.textContent=sumSzt;
+      document.getElementById("sumOdpad").textContent=sumOdpad;
+      cellOdpProc.textContent=proc;
+      document.getElementById("sumWaga").textContent=sumWaga.toFixed(2).replace(".",",");
 
-      fetch(scriptURL, {
-        method: "POST",
-        body: JSON.stringify(data),
-        headers: { "Content-Type": "application/json" }
-      })
-      .then(res => res.text())
-      .then(text => document.getElementById("status").textContent = "✅ Zapisano!")
-      .catch(err => {
-  console.error("Błąd:", err);
-  document.getElementById("status").textContent = "❌ Błąd: " + err.message;
-});
+      // warunki tylko dla PF080
+      const indeks=document.getElementById("indeks").value;
+      cellSzt.classList.remove("alert-cell");
+      cellOdpProc.classList.remove("alert-cell");
+      if(indeks==="PF080"){
+        if(sumSzt<500){ cellSzt.classList.add("alert-cell"); }
+        const percVal=parseFloat(proc);
+        if(percVal>10){ cellOdpProc.classList.add("alert-cell"); }
+      }
+    }
+
+    /* ---------- Blokada Enter = brak submit ---------- */
+    document.getElementById("prodForm").addEventListener("keydown",function(e){
+      if(e.key==="Enter"&&e.target.tagName.toLowerCase()!=="textarea"){ e.preventDefault(); return false; }
     });
 
+    /* ---------- Wysyłka formularza (wyłącza podgląd) ---------- */
+    document.getElementById("prodForm").addEventListener("submit",function(e){
+      e.preventDefault();
+
+      const date=document.getElementById("date").value;
+      const line=document.getElementById("line").value;
+      const shift=document.getElementById("shift").value;
+      const indeks=document.getElementById("indeks").value;
+      const operator=document.getElementById("operator").value;
+      if(!date||!line||!shift||!indeks||!operator){ alert("Wypełnij wszystkie wymagane pola."); return; }
+
+      const rows=[...document.querySelectorAll("#hourlyRows tr")].map(tr=>({
+        godz:tr.cells[0].textContent,
+        szt:tr.querySelector('input[name="szt"]').value,
+        odpad:tr.querySelector('input[name="odpad"]').value,
+        waga:tr.querySelector('input[name="waga"]').value,
+        dlug:tr.querySelector('input[name="dlug"]').value,
+        kontrola:tr.querySelector('input[name="kontrola"]').value,
+        uwagi:tr.querySelector('select[name="uwagi"]').value
+      }));
+
+      const hasEmptySzt=rows.some(r=>r.szt===""||r.szt===null);
+      if(hasEmptySzt){
+        if(!confirm("⚠️ Sprawdź: są pola z nieuzupełnioną ilością wyprodukowanego towaru.\nCzy mimo to chcesz wysłać dane?")) return;
+      }
+
+      // wyłącz dolny podgląd na czas zapisu
+      setViewerEnabled(false);
+
+      const payload={date,line,shift,indeks,operator,comment:document.getElementById("comment").value,rows};
+      const btn=document.getElementById("submitBtn"), loader=document.getElementById("loader");
+      btn.disabled=true; loader.style.display="inline-block";
+
+      fetch(scriptURL,{ method:"POST", mode:"no-cors", body:JSON.stringify(payload), headers:{ "Content-Type":"application/json" } })
+        .then(()=>{ showBanner("✅ Dane zapisane!","success"); })
+        .catch(err=>{ console.error(err); showBanner("❌ Błąd: "+err.message,"error"); })
+        .finally(()=>{
+          btn.disabled=false; loader.style.display="none";
+          // przywróć podgląd
+          setViewerEnabled(true);
+        });
+    });
+
+    /* ---------- Podgląd zapisów: pobranie i render (wyłącza formularz) ---------- */
+    document.getElementById("viewBtn").addEventListener("click", loadRecords);
+
+    function loadRecords(){
+      const d=document.getElementById("vDate").value;
+      const l=document.getElementById("vLine").value;
+      const s=document.getElementById("vShift").value;
+      const status=document.getElementById("viewStatus");
+      const body=document.getElementById("viewBody");
+      const vLoader=document.getElementById("viewLoader");
+
+      body.innerHTML="";
+      if(!d||!l||!s){ status.textContent="Uzupełnij datę, linię i zmianę."; return; }
+
+      status.textContent="Ładowanie podglądu…";
+      vLoader.style.display="inline-block";
+
+      // wyłącz górny formularz na czas pobierania
+      setFormEnabled(false);
+
+      const url = `${scriptURL}?query=formData&date=${encodeURIComponent(d)}&line=${encodeURIComponent(l)}&shift=${encodeURIComponent(s)}&cb=${Date.now()}`;
+
+      fetch(url)
+        .then(r=>r.json())
+        .then(rows=>{
+          if(!rows || rows.length===0){
+            status.textContent="Brak zapisów dla wybranych parametrów.";
+            return;
+          }
+          status.textContent=`Znaleziono wierszy: ${rows.length}`;
+
+          // kolumny: B:1 Data, C:2 Zmiana, D:3 Godz, E:4 Indeks, F:5 Linia, G:6 Operator,
+          // H:7 SZT., I:8 Odpad, J:9 Waga, K:10 Długość, L:11 Kontrola, M:12 Uwagi, N:13 Komentarz
+          rows.forEach(r=>{
+            const szt = Number(r[7]) || 0;
+            const odp = Number(r[8]) || 0;
+            const odpPct = (szt>0) ? ((odp/szt)*100).toFixed(1)+' %' : '—';
+            const tr=document.createElement('tr');
+            tr.innerHTML = `
+              <td>${r[3] ?? ''}</td>
+              <td>${r[4] ?? ''}</td>
+              <td>${r[5] ?? ''}</td>
+              <td>${r[6] ?? ''}</td>
+              <td>${szt}</td>
+              <td>${odp}</td>
+              <td>${odpPct}</td>
+              <td>${r[9] ?? ''}</td>
+              <td>${r[10] ?? ''}</td>
+              <td>${r[11] ?? ''}</td>
+              <td>${r[12] ?? ''}</td>
+              <td>${r[13] ?? ''}</td>
+            `;
+            body.appendChild(tr);
+          });
+        })
+        .catch(err=>{
+          console.error(err);
+          status.textContent="Błąd podczas pobierania danych.";
+        })
+        .finally(()=>{
+          // przywróć formularz i schowaj loader
+          setFormEnabled(true);
+          vLoader.style.display="none";
+        });
+    }
+
+    /* ---------- Start ---------- */
     fetchLists();
   </script>
 </body>
